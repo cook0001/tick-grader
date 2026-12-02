@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2026, daniel-cook
+ * Copyright (c) 2026, Daniel Cook
  * All rights reserved.
  *
  * Redistribution and use in source and binary forms, with or without
@@ -22,13 +22,13 @@
  * (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
  * SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
  */
-package net.runelite.client.plugins.combatswitchgrader;
+package com.combatswitchgrader;
 
 import java.awt.BorderLayout;
 import java.awt.Color;
 import java.awt.Dimension;
-import java.awt.Font;
 import java.awt.GridLayout;
+import java.awt.Rectangle;
 import java.awt.Toolkit;
 import java.awt.datatransfer.StringSelection;
 import java.time.ZoneId;
@@ -42,6 +42,7 @@ import javax.swing.JButton;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
+import javax.swing.Scrollable;
 import javax.swing.SwingConstants;
 import javax.swing.SwingUtilities;
 import javax.swing.border.EmptyBorder;
@@ -51,6 +52,7 @@ import net.runelite.client.ui.PluginPanel;
 
 public class SwitchGraderPanel extends PluginPanel
 {
+	private static final int MAX_VISIBLE_HISTORY = 50;
 	private static final DateTimeFormatter TIME_FORMATTER = DateTimeFormatter.ofPattern("HH:mm:ss").withZone(ZoneId.systemDefault());
 
 	private final CombatSwitchGraderPlugin plugin;
@@ -66,6 +68,18 @@ public class SwitchGraderPanel extends PluginPanel
 	private final JPanel historyListPanel = new JPanel();
 	private final List<SwitchScorecard> history = new ArrayList<>();
 
+	// Cumulative session counters independent of the 50-entry UI feed cap
+	private int totalSwitches;
+	private int oneTickCount;
+	private int prayerCount;
+	private int totalLostTicks;
+	private long totalScore;
+	private int countS;
+	private int countA;
+	private int countB;
+	private int countC;
+	private int countF;
+
 	public SwitchGraderPanel(CombatSwitchGraderPlugin plugin, CombatSwitchGraderConfig config)
 	{
 		super(false);
@@ -75,15 +89,16 @@ public class SwitchGraderPanel extends PluginPanel
 		setLayout(new BorderLayout());
 		setBackground(ColorScheme.DARK_GRAY_COLOR);
 
-		JPanel contentPanel = new JPanel();
+		ScrollableContentPanel contentPanel = new ScrollableContentPanel();
 		contentPanel.setLayout(new BoxLayout(contentPanel, BoxLayout.Y_AXIS));
 		contentPanel.setBorder(new EmptyBorder(10, 10, 10, 10));
 		contentPanel.setBackground(ColorScheme.DARK_GRAY_COLOR);
 
-		// Header Section
 		JPanel headerPanel = new JPanel(new BorderLayout());
 		headerPanel.setBackground(ColorScheme.DARK_GRAY_COLOR);
 		headerPanel.setBorder(new EmptyBorder(0, 0, 10, 0));
+		headerPanel.setAlignmentX(LEFT_ALIGNMENT);
+		headerPanel.setMaximumSize(new Dimension(Integer.MAX_VALUE, 32));
 
 		JLabel titleLabel = new JLabel("Combat Switch Grader");
 		titleLabel.setFont(FontManager.getRunescapeBoldFont());
@@ -92,14 +107,15 @@ public class SwitchGraderPanel extends PluginPanel
 
 		contentPanel.add(headerPanel);
 
-		// Summary Stats Card
 		JPanel statsCard = createStatsCard();
+		statsCard.setAlignmentX(LEFT_ALIGNMENT);
 		contentPanel.add(statsCard);
 		contentPanel.add(Box.createRigidArea(new Dimension(0, 10)));
 
-		// Action Buttons (Copy Stats & Reset)
 		JPanel actionsPanel = new JPanel(new GridLayout(1, 2, 8, 0));
 		actionsPanel.setBackground(ColorScheme.DARK_GRAY_COLOR);
+		actionsPanel.setAlignmentX(LEFT_ALIGNMENT);
+		actionsPanel.setMaximumSize(new Dimension(Integer.MAX_VALUE, 30));
 
 		JButton copyBtn = new JButton("Copy Stats");
 		copyBtn.setFont(FontManager.getRunescapeSmallFont());
@@ -116,16 +132,16 @@ public class SwitchGraderPanel extends PluginPanel
 		contentPanel.add(actionsPanel);
 		contentPanel.add(Box.createRigidArea(new Dimension(0, 12)));
 
-		// History Feed Header
 		JLabel historyTitle = new JLabel("Recent Switches");
 		historyTitle.setFont(FontManager.getRunescapeBoldFont());
 		historyTitle.setForeground(Color.WHITE);
 		historyTitle.setBorder(new EmptyBorder(4, 0, 6, 0));
+		historyTitle.setAlignmentX(LEFT_ALIGNMENT);
 		contentPanel.add(historyTitle);
 
-		// History List
 		historyListPanel.setLayout(new BoxLayout(historyListPanel, BoxLayout.Y_AXIS));
 		historyListPanel.setBackground(ColorScheme.DARK_GRAY_COLOR);
+		historyListPanel.setAlignmentX(LEFT_ALIGNMENT);
 		contentPanel.add(historyListPanel);
 
 		JScrollPane scrollPane = new JScrollPane(contentPanel);
@@ -163,6 +179,8 @@ public class SwitchGraderPanel extends PluginPanel
 		rankDistributionLabel.setAlignmentX(LEFT_ALIGNMENT);
 		card.add(rankDistributionLabel);
 
+		Dimension pref = card.getPreferredSize();
+		card.setMaximumSize(new Dimension(Integer.MAX_VALUE, pref.height + 16));
 		return card;
 	}
 
@@ -170,6 +188,7 @@ public class SwitchGraderPanel extends PluginPanel
 	{
 		JPanel row = new JPanel(new BorderLayout());
 		row.setBackground(ColorScheme.DARKER_GRAY_COLOR);
+		row.setAlignmentX(LEFT_ALIGNMENT);
 
 		JLabel key = new JLabel(title);
 		key.setFont(FontManager.getRunescapeSmallFont());
@@ -185,30 +204,100 @@ public class SwitchGraderPanel extends PluginPanel
 
 	public void addScorecard(SwitchScorecard scorecard)
 	{
-		SwingUtilities.invokeLater(() -> {
-			history.add(0, scorecard);
-			if (history.size() > 50)
-			{
-				history.remove(history.size() - 1);
-			}
+		Runnable task = () -> {
+			recordScorecard(scorecard);
 			updateStats();
 			refreshHistoryUi();
-		});
+		};
+		if (SwingUtilities.isEventDispatchThread())
+		{
+			task.run();
+		}
+		else
+		{
+			SwingUtilities.invokeLater(task);
+		}
+	}
+
+	void recordScorecard(SwitchScorecard scorecard)
+	{
+		totalSwitches++;
+		if (scorecard.getTicksToSwap() <= 1)
+		{
+			oneTickCount++;
+		}
+		if (scorecard.isPrayerOnTick())
+		{
+			prayerCount++;
+		}
+		totalLostTicks += scorecard.getTicksLost();
+		totalScore += scorecard.getScore();
+
+		switch (scorecard.getGrade())
+		{
+			case "S": countS++; break;
+			case "A": countA++; break;
+			case "B": countB++; break;
+			case "C": countC++; break;
+			default: countF++; break;
+		}
+
+		history.add(0, scorecard);
+		if (history.size() > MAX_VISIBLE_HISTORY)
+		{
+			history.remove(history.size() - 1);
+		}
 	}
 
 	public void resetSession()
 	{
-		SwingUtilities.invokeLater(() -> {
+		if (plugin != null)
+		{
+			plugin.resetSessionState();
+		}
+		Runnable task = () -> {
 			history.clear();
+			totalSwitches = 0;
+			oneTickCount = 0;
+			prayerCount = 0;
+			totalLostTicks = 0;
+			totalScore = 0;
+			countS = 0;
+			countA = 0;
+			countB = 0;
+			countC = 0;
+			countF = 0;
 			updateStats();
 			refreshHistoryUi();
-		});
+		};
+		if (SwingUtilities.isEventDispatchThread())
+		{
+			task.run();
+		}
+		else
+		{
+			SwingUtilities.invokeLater(task);
+		}
+	}
+
+	int getTotalSwitches()
+	{
+		return totalSwitches;
+	}
+
+	int getTotalLostTicks()
+	{
+		return totalLostTicks;
+	}
+
+	int getVisibleHistorySize()
+	{
+		return history.size();
 	}
 
 	private void updateStats()
 	{
-		int count = history.size();
-		if (count == 0)
+		if (totalSwitches == 0)
 		{
 			totalSwitchesLabel.setText("0");
 			oneTickRateLabel.setText("0.0%");
@@ -221,41 +310,12 @@ public class SwitchGraderPanel extends PluginPanel
 			return;
 		}
 
-		int oneTickCount = 0;
-		int prayerCount = 0;
-		int totalLostTicks = 0;
-		int totalScore = 0;
-		int countS = 0, countA = 0, countB = 0, countC = 0, countF = 0;
-
-		for (SwitchScorecard s : history)
-		{
-			if (s.getTicksToSwap() <= 1)
-			{
-				oneTickCount++;
-			}
-			if (s.isPrayerOnTick())
-			{
-				prayerCount++;
-			}
-			totalLostTicks += s.getTicksLost();
-			totalScore += s.getScore();
-
-			switch (s.getGrade())
-			{
-				case "S": countS++; break;
-				case "A": countA++; break;
-				case "B": countB++; break;
-				case "C": countC++; break;
-				default: countF++; break;
-			}
-		}
-
-		double oneTickPct = (oneTickCount * 100.0) / count;
-		double prayerPct = (prayerCount * 100.0) / count;
-		double avgScore = (double) totalScore / count;
+		double oneTickPct = (oneTickCount * 100.0) / totalSwitches;
+		double prayerPct = (prayerCount * 100.0) / totalSwitches;
+		double avgScore = (double) totalScore / totalSwitches;
 		double lostSeconds = totalLostTicks * 0.6;
 
-		totalSwitchesLabel.setText(String.valueOf(count));
+		totalSwitchesLabel.setText(String.valueOf(totalSwitches));
 
 		oneTickRateLabel.setText(String.format("%.1f%%", oneTickPct));
 		oneTickRateLabel.setForeground(oneTickPct >= 80 ? config.colorA() : (oneTickPct >= 50 ? config.colorB() : config.colorF()));
@@ -282,8 +342,9 @@ public class SwitchGraderPanel extends PluginPanel
 
 	private JPanel createHistoryCard(SwitchScorecard scorecard)
 	{
-		JPanel card = new JPanel(new BorderLayout(8, 0));
+		JPanel card = new JPanel(new BorderLayout(6, 0));
 		card.setBackground(ColorScheme.DARKER_GRAY_COLOR);
+		card.setAlignmentX(LEFT_ALIGNMENT);
 		Color gradeColor = getGradeColor(scorecard.getGrade());
 
 		card.setBorder(BorderFactory.createCompoundBorder(
@@ -291,14 +352,12 @@ public class SwitchGraderPanel extends PluginPanel
 			new EmptyBorder(6, 6, 6, 6)
 		));
 
-		// Grade Badge on Left
 		JLabel gradeBadge = new JLabel("[" + scorecard.getGrade() + "]", SwingConstants.CENTER);
 		gradeBadge.setFont(FontManager.getRunescapeBoldFont());
 		gradeBadge.setForeground(gradeColor);
-		gradeBadge.setPreferredSize(new Dimension(28, 28));
+		gradeBadge.setPreferredSize(new Dimension(26, 28));
 		card.add(gradeBadge, BorderLayout.WEST);
 
-		// Center info
 		JPanel centerPanel = new JPanel();
 		centerPanel.setLayout(new BoxLayout(centerPanel, BoxLayout.Y_AXIS));
 		centerPanel.setBackground(ColorScheme.DARKER_GRAY_COLOR);
@@ -307,19 +366,20 @@ public class SwitchGraderPanel extends PluginPanel
 		JLabel titleLabel = new JLabel(topText);
 		titleLabel.setFont(FontManager.getRunescapeSmallFont());
 		titleLabel.setForeground(Color.WHITE);
+		titleLabel.setToolTipText(topText);
 		centerPanel.add(titleLabel);
 
 		String detailsText = scorecard.getItemsSwapped() + "-way (" + scorecard.getTicksToSwap() + "t) | "
-			+ (scorecard.isPrayerOnTick() ? "Prayer: OK" : "Prayer: Off")
-			+ " | " + scorecard.getTicksLost() + " lost";
+			+ (scorecard.isPrayerOnTick() ? "Pray OK" : "No Pray")
+			+ " | " + scorecard.getTicksLost() + "t lost";
 		JLabel detailsLabel = new JLabel(detailsText);
 		detailsLabel.setFont(FontManager.getRunescapeSmallFont());
 		detailsLabel.setForeground(ColorScheme.LIGHT_GRAY_COLOR);
+		detailsLabel.setToolTipText(scorecard.getBottomDisplayDetails());
 		centerPanel.add(detailsLabel);
 
 		card.add(centerPanel, BorderLayout.CENTER);
 
-		// Right info (Score & Time)
 		JPanel rightPanel = new JPanel();
 		rightPanel.setLayout(new BoxLayout(rightPanel, BoxLayout.Y_AXIS));
 		rightPanel.setBackground(ColorScheme.DARKER_GRAY_COLOR);
@@ -327,57 +387,38 @@ public class SwitchGraderPanel extends PluginPanel
 		JLabel scoreLabel = new JLabel(scorecard.getScore() + " pts", SwingConstants.RIGHT);
 		scoreLabel.setFont(FontManager.getRunescapeBoldFont());
 		scoreLabel.setForeground(gradeColor);
+		scoreLabel.setAlignmentX(RIGHT_ALIGNMENT);
 		rightPanel.add(scoreLabel);
 
 		JLabel timeLabel = new JLabel(TIME_FORMATTER.format(scorecard.getTimestamp()), SwingConstants.RIGHT);
 		timeLabel.setFont(FontManager.getRunescapeSmallFont());
 		timeLabel.setForeground(ColorScheme.LIGHT_GRAY_COLOR);
+		timeLabel.setAlignmentX(RIGHT_ALIGNMENT);
 		rightPanel.add(timeLabel);
 
 		card.add(rightPanel, BorderLayout.EAST);
+
+		Dimension pref = card.getPreferredSize();
+		card.setMaximumSize(new Dimension(Integer.MAX_VALUE, pref.height + 4));
 		return card;
 	}
 
 	private void copySessionToClipboard()
 	{
-		int count = history.size();
-		if (count == 0)
+		if (totalSwitches == 0)
 		{
 			copyStringToClipboard("=== Combat Switch Grader ===\nNo switches recorded in this session.");
 			return;
 		}
 
-		int oneTickCount = 0;
-		int prayerCount = 0;
-		int totalLostTicks = 0;
-		int totalScore = 0;
-		int countS = 0, countA = 0, countB = 0, countC = 0, countF = 0;
-
-		for (SwitchScorecard s : history)
-		{
-			if (s.getTicksToSwap() <= 1) oneTickCount++;
-			if (s.isPrayerOnTick()) prayerCount++;
-			totalLostTicks += s.getTicksLost();
-			totalScore += s.getScore();
-
-			switch (s.getGrade())
-			{
-				case "S": countS++; break;
-				case "A": countA++; break;
-				case "B": countB++; break;
-				case "C": countC++; break;
-				default: countF++; break;
-			}
-		}
-
-		double oneTickPct = (oneTickCount * 100.0) / count;
-		double prayerPct = (prayerCount * 100.0) / count;
-		double avgScore = (double) totalScore / count;
+		double oneTickPct = (oneTickCount * 100.0) / totalSwitches;
+		double prayerPct = (prayerCount * 100.0) / totalSwitches;
+		double avgScore = (double) totalScore / totalSwitches;
 		double lostSeconds = totalLostTicks * 0.6;
 
 		StringBuilder sb = new StringBuilder();
 		sb.append("=== Combat Switch Grader Session ===\n");
-		sb.append(String.format("Total Switches: %d\n", count));
+		sb.append(String.format("Total Switches: %d\n", totalSwitches));
 		sb.append(String.format("1-Tick Switches: %d (%.1f%%)\n", oneTickCount, oneTickPct));
 		sb.append(String.format("On-Tick Prayers: %d (%.1f%%)\n", prayerCount, prayerPct));
 		sb.append(String.format("Total Lost Ticks: %d (%.1fs DPS lost)\n", totalLostTicks, lostSeconds));
@@ -409,6 +450,39 @@ public class SwitchGraderPanel extends PluginPanel
 			case "B": return config.colorB();
 			case "C": return config.colorC();
 			default: return config.colorF();
+		}
+	}
+
+	private static final class ScrollableContentPanel extends JPanel implements Scrollable
+	{
+		@Override
+		public Dimension getPreferredScrollableViewportSize()
+		{
+			return getPreferredSize();
+		}
+
+		@Override
+		public int getScrollableUnitIncrement(Rectangle visibleRect, int orientation, int direction)
+		{
+			return 16;
+		}
+
+		@Override
+		public int getScrollableBlockIncrement(Rectangle visibleRect, int orientation, int direction)
+		{
+			return 48;
+		}
+
+		@Override
+		public boolean getScrollableTracksViewportWidth()
+		{
+			return true;
+		}
+
+		@Override
+		public boolean getScrollableTracksViewportHeight()
+		{
+			return false;
 		}
 	}
 }

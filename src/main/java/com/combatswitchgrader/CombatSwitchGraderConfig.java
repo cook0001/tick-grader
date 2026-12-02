@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2026, daniel-cook
+ * Copyright (c) 2026, Daniel Cook
  * All rights reserved.
  *
  * Redistribution and use in source and binary forms, with or without
@@ -22,7 +22,7 @@
  * (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
  * SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
  */
-package net.runelite.client.plugins.combatswitchgrader;
+package com.combatswitchgrader;
 
 import java.awt.Color;
 import net.runelite.client.config.Config;
@@ -54,6 +54,7 @@ public interface CombatSwitchGraderConfig extends Config
 		return true;
 	}
 
+	@Range(min = 600, max = 10000)
 	@ConfigItem(
 		position = 2,
 		keyName = "overlayDuration",
@@ -123,6 +124,18 @@ public interface CombatSwitchGraderConfig extends Config
 		return false;
 	}
 
+	@ConfigItem(
+		position = 14,
+		keyName = "playPerfectSwitchSound",
+		name = "S-Rank Sound Effect",
+		description = "Play an in-game chime when you score an S-rank switch",
+		section = gradingSection
+	)
+	default boolean playPerfectSwitchSound()
+	{
+		return true;
+	}
+
 	@ConfigSection(
 		name = "Grade Colors",
 		description = "Color customization for letter grades",
@@ -139,7 +152,7 @@ public interface CombatSwitchGraderConfig extends Config
 	)
 	default Color colorS()
 	{
-		return new Color(255, 215, 0); // Gold
+		return new Color(255, 215, 0);
 	}
 
 	@ConfigItem(
@@ -151,7 +164,7 @@ public interface CombatSwitchGraderConfig extends Config
 	)
 	default Color colorA()
 	{
-		return new Color(46, 204, 113); // Green
+		return new Color(46, 204, 113);
 	}
 
 	@ConfigItem(
@@ -163,7 +176,7 @@ public interface CombatSwitchGraderConfig extends Config
 	)
 	default Color colorB()
 	{
-		return new Color(241, 196, 15); // Yellow
+		return new Color(241, 196, 15);
 	}
 
 	@ConfigItem(
@@ -175,7 +188,7 @@ public interface CombatSwitchGraderConfig extends Config
 	)
 	default Color colorC()
 	{
-		return new Color(230, 126, 34); // Orange
+		return new Color(230, 126, 34);
 	}
 
 	@ConfigItem(
@@ -187,6 +200,6 @@ public interface CombatSwitchGraderConfig extends Config
 	)
 	default Color colorF()
 	{
-		return new Color(231, 76, 60); // Red
+		return new Color(231, 76, 60);
 	}
 }

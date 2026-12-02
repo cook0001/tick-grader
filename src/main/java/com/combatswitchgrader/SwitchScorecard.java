@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2026, daniel-cook
+ * Copyright (c) 2026, Daniel Cook
  * All rights reserved.
  *
  * Redistribution and use in source and binary forms, with or without
@@ -22,7 +22,7 @@
  * (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
  * SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
  */
-package net.runelite.client.plugins.combatswitchgrader;
+package com.combatswitchgrader;
 
 import java.time.Instant;
 import lombok.Getter;
@@ -41,19 +41,6 @@ public class SwitchScorecard
 	private final int score;
 	private final String grade;
 	private final String activeOffensivePrayer;
-
-	public SwitchScorecard(
-		int attackTick,
-		String weaponName,
-		int itemsSwapped,
-		int ticksToSwap,
-		boolean prayerOnTick,
-		int ticksLost,
-		int score,
-		String grade)
-	{
-		this(Instant.now(), attackTick, weaponName, CombatStyleType.MELEE, itemsSwapped, ticksToSwap, prayerOnTick, ticksLost, score, grade, "");
-	}
 
 	public SwitchScorecard(
 		Instant timestamp,

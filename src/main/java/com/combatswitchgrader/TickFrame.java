@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2026, daniel-cook
+ * Copyright (c) 2026, Daniel Cook
  * All rights reserved.
  *
  * Redistribution and use in source and binary forms, with or without
@@ -22,23 +22,35 @@
  * (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
  * SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
  */
-package net.runelite.client.plugins.combatswitchgrader;
+package com.combatswitchgrader;
 
-import lombok.Value;
+import java.util.Collections;
+import java.util.EnumMap;
+import java.util.Map;
+import lombok.Getter;
+import net.runelite.api.EquipmentInventorySlot;
 
-@Value
-public class WeaponAttack
+@Getter
+public class TickFrame
 {
-	int animationId;
-	CombatStyleType combatStyle;
-	int attackSpeedInTicks;
-	String weaponName;
+	private final int tickNumber;
+	private final Map<EquipmentInventorySlot, Integer> equippedItemIds;
 
-	public WeaponAttack(int animationId, CombatStyleType combatStyle, int attackSpeedInTicks, String weaponName)
+	public TickFrame(int tickNumber, Map<EquipmentInventorySlot, Integer> equippedItemIds)
 	{
-		this.animationId = animationId;
-		this.combatStyle = combatStyle;
-		this.attackSpeedInTicks = attackSpeedInTicks;
-		this.weaponName = weaponName;
+		this.tickNumber = tickNumber;
+		if (equippedItemIds == null || equippedItemIds.isEmpty())
+		{
+			this.equippedItemIds = Collections.emptyMap();
+		}
+		else
+		{
+			this.equippedItemIds = Collections.unmodifiableMap(new EnumMap<>(equippedItemIds));
+		}
+	}
+
+	public int getEquippedItemId(EquipmentInventorySlot slot)
+	{
+		return equippedItemIds.getOrDefault(slot, -1);
 	}
 }

@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2026, daniel-cook
+ * Copyright (c) 2026, Daniel Cook
  * All rights reserved.
  *
  * Redistribution and use in source and binary forms, with or without
@@ -22,7 +22,7 @@
  * (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
  * SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
  */
-package net.runelite.client.plugins.combatswitchgrader;
+package com.combatswitchgrader;
 
 import org.junit.Test;
 import static org.junit.Assert.assertEquals;
@@ -32,7 +32,6 @@ public class SwitchScorecardTest
 	@Test
 	public void testPerfectSwitchScoreAndGrade()
 	{
-		// 1-tick swap (50 pts), on-tick prayer (30 pts), 0 lost ticks (20 pts) = 100 pts -> S
 		int score = SwitchScorecard.calculateScore(1, true, 0);
 		assertEquals(100, score);
 		assertEquals("S", SwitchScorecard.calculateGrade(score));
@@ -41,7 +40,6 @@ public class SwitchScorecardTest
 	@Test
 	public void testHesitantOneTickSwitch()
 	{
-		// 1-tick swap (50 pts), on-tick prayer (30 pts), 2 lost ticks (0 pts) = 80 pts -> A
 		int score = SwitchScorecard.calculateScore(1, true, 2);
 		assertEquals(80, score);
 		assertEquals("A", SwitchScorecard.calculateGrade(score));
@@ -50,7 +48,6 @@ public class SwitchScorecardTest
 	@Test
 	public void testTwoTickCleanSwitch()
 	{
-		// 2-tick swap (25 pts), on-tick prayer (30 pts), 0 lost ticks (20 pts) = 75 pts -> B
 		int score = SwitchScorecard.calculateScore(2, true, 0);
 		assertEquals(75, score);
 		assertEquals("B", SwitchScorecard.calculateGrade(score));
@@ -59,7 +56,6 @@ public class SwitchScorecardTest
 	@Test
 	public void testMultiTickCleanSwitch()
 	{
-		// 3-tick swap (0 pts), on-tick prayer (30 pts), 0 lost ticks (20 pts) = 50 pts -> C
 		int score = SwitchScorecard.calculateScore(3, true, 0);
 		assertEquals(50, score);
 		assertEquals("C", SwitchScorecard.calculateGrade(score));
@@ -68,7 +64,6 @@ public class SwitchScorecardTest
 	@Test
 	public void testFailedSwitch()
 	{
-		// 3-tick swap (0 pts), off-tick prayer (0 pts), 2 lost ticks (0 pts) = 0 pts -> F
 		int score = SwitchScorecard.calculateScore(3, false, 2);
 		assertEquals(0, score);
 		assertEquals("F", SwitchScorecard.calculateGrade(score));

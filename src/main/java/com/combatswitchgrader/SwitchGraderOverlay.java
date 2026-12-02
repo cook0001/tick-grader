@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2026, daniel-cook
+ * Copyright (c) 2026, Daniel Cook
  * All rights reserved.
  *
  * Redistribution and use in source and binary forms, with or without
@@ -22,7 +22,7 @@
  * (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
  * SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
  */
-package net.runelite.client.plugins.combatswitchgrader;
+package com.combatswitchgrader;
 
 import java.awt.AlphaComposite;
 import java.awt.BasicStroke;
@@ -33,6 +33,7 @@ import java.awt.Font;
 import java.awt.FontMetrics;
 import java.awt.Graphics2D;
 import java.awt.RenderingHints;
+import java.awt.Stroke;
 import java.awt.geom.RoundRectangle2D;
 import javax.inject.Inject;
 import net.runelite.api.Client;
@@ -43,19 +44,40 @@ import net.runelite.client.ui.FontManager;
 import net.runelite.client.ui.overlay.Overlay;
 import net.runelite.client.ui.overlay.OverlayLayer;
 import net.runelite.client.ui.overlay.OverlayPosition;
-import net.runelite.client.ui.overlay.OverlayPriority;
 
 public class SwitchGraderOverlay extends Overlay
 {
 	private static final int PADDING_X = 14;
 	private static final int PADDING_Y = 10;
 	private static final int CORNER_RADIUS = 12;
+	private static final long FADE_IN_MS = 120;
+	private static final long FADE_OUT_MS = 400;
+	private static final Color BG_COLOR = new Color(16, 18, 26, 225);
+	private static final Color SUBTITLE_COLOR = new Color(210, 215, 230);
+	private static final Stroke BORDER_STROKE = new BasicStroke(1.5f);
+	private static final Font FALLBACK_TITLE_FONT = new Font("SansSerif", Font.BOLD, 14);
+	private static final Font FALLBACK_SUB_FONT = new Font("SansSerif", Font.PLAIN, 11);
+
+	private static final class DisplayState
+	{
+		final SwitchScorecard scorecard;
+		final long displayStartTimeMs;
+
+		DisplayState(SwitchScorecard scorecard, long displayStartTimeMs)
+		{
+			this.scorecard = scorecard;
+			this.displayStartTimeMs = displayStartTimeMs;
+		}
+	}
 
 	private final Client client;
 	private final CombatSwitchGraderConfig config;
 
-	private SwitchScorecard currentScorecard;
-	private long displayStartTime;
+	private volatile DisplayState displayState;
+	private final RoundRectangle2D.Float boxShape = new RoundRectangle2D.Float();
+	private Color lastBaseGradeColor;
+	private Color cachedBorderColor;
+	private Dimension cachedDimension = new Dimension();
 
 	@Inject
 	public SwitchGraderOverlay(Client client, CombatSwitchGraderConfig config)
@@ -64,80 +86,79 @@ public class SwitchGraderOverlay extends Overlay
 		this.config = config;
 		setPosition(OverlayPosition.DYNAMIC);
 		setLayer(OverlayLayer.ABOVE_WIDGETS);
-		setPriority(OverlayPriority.HIGH);
+		setPriority(Overlay.PRIORITY_HIGH);
 	}
 
 	public void displayScorecard(SwitchScorecard scorecard)
 	{
-		this.currentScorecard = scorecard;
-		this.displayStartTime = System.currentTimeMillis();
+		if (scorecard == null)
+		{
+			displayState = null;
+			return;
+		}
+		displayState = new DisplayState(scorecard, System.currentTimeMillis());
 	}
 
 	public void clear()
 	{
-		this.currentScorecard = null;
-		this.displayStartTime = 0;
+		displayState = null;
 	}
 
 	@Override
 	public Dimension render(Graphics2D graphics)
 	{
-		if (!config.showOverlay() || currentScorecard == null)
+		DisplayState state = displayState;
+		if (!config.showOverlay() || state == null)
 		{
 			return null;
 		}
 
 		long now = System.currentTimeMillis();
-		long elapsed = now - displayStartTime;
-		long duration = config.overlayDuration();
+		long elapsed = now - state.displayStartTimeMs;
+		long duration = Math.max(600L, config.overlayDuration());
 
 		if (elapsed >= duration)
 		{
-			currentScorecard = null;
+			displayState = null;
 			return null;
 		}
 
-		// Calculate smooth alpha fade
 		float alpha = 1.0f;
-		long fadeInTime = 120;
-		long fadeOutTime = 400;
-
-		if (elapsed < fadeInTime)
+		if (elapsed < FADE_IN_MS)
 		{
-			alpha = (float) elapsed / fadeInTime;
+			alpha = (float) elapsed / FADE_IN_MS;
 		}
-		else if (elapsed > (duration - fadeOutTime))
+		else if (elapsed > (duration - FADE_OUT_MS))
 		{
-			alpha = (float) (duration - elapsed) / fadeOutTime;
+			alpha = (float) (duration - elapsed) / FADE_OUT_MS;
 		}
 		alpha = Math.max(0.0f, Math.min(1.0f, alpha));
 
-		// Find toast position: above player or canvas center
-		int x, y;
 		Player player = client.getLocalPlayer();
 		Point canvasPoint = null;
 		if (player != null && player.getLocalLocation() != null)
 		{
-			canvasPoint = Perspective.getCanvasTextLocation(client, graphics, player.getLocalLocation(), "SWITCH", 220);
+			canvasPoint = Perspective.getCanvasTextLocation(client, graphics, player.getLocalLocation(), "", 220);
 		}
 
 		Font titleFont = FontManager.getRunescapeBoldFont();
 		Font subFont = FontManager.getRunescapeSmallFont();
 		if (titleFont == null)
 		{
-			titleFont = new Font("SansSerif", Font.BOLD, 14);
+			titleFont = FALLBACK_TITLE_FONT;
 		}
 		if (subFont == null)
 		{
-			subFont = new Font("SansSerif", Font.PLAIN, 11);
+			subFont = FALLBACK_SUB_FONT;
 		}
 
-		String title = currentScorecard.getTopDisplayTitle();
+		SwitchScorecard scorecard = state.scorecard;
+		String title = scorecard.getTopDisplayTitle();
 		if (config.showScore())
 		{
-			title += "  " + currentScorecard.getScore() + " pts";
+			title += "  " + scorecard.getScore() + " pts";
 		}
-		String subtitle = currentScorecard.getBottomDisplayDetails();
+		String subtitle = scorecard.getBottomDisplayDetails();
 
 		FontMetrics titleFm = graphics.getFontMetrics(titleFont);
 		FontMetrics subFm = graphics.getFontMetrics(subFont);
@@ -146,6 +167,8 @@ public class SwitchGraderOverlay extends Overlay
 		int boxWidth = textWidth + (PADDING_X * 2);
 		int boxHeight = titleFm.getHeight() + subFm.getHeight() + (PADDING_Y * 2) + 2;
 
+		int x;
+		int y;
 		if (canvasPoint != null)
 		{
 			x = canvasPoint.getX() - (boxWidth / 2);
@@ -157,28 +180,32 @@ public class SwitchGraderOverlay extends Overlay
 			y = 90;
 		}
 
-		// Keep within canvas bounds
 		x = Math.max(10, Math.min(client.getCanvasWidth() - boxWidth - 10, x));
 		y = Math.max(30, Math.min(client.getCanvasHeight() - boxHeight - 10, y));
 
 		Composite originalComposite = graphics.getComposite();
+		Stroke originalStroke = graphics.getStroke();
+		Object originalAntiAlias = graphics.getRenderingHint(RenderingHints.KEY_ANTIALIASING);
+
 		graphics.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, alpha));
 		graphics.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
 
-		// Background box with rich glassmorphism dark tone
-		Color gradeColor = getGradeColor(currentScorecard.getGrade());
-		Color bgColor = new Color(16, 18, 26, 225);
-		RoundRectangle2D box = new RoundRectangle2D.Float(x, y, boxWidth, boxHeight, CORNER_RADIUS, CORNER_RADIUS);
+		Color gradeColor = getGradeColor(scorecard.getGrade());
+		if (!gradeColor.equals(lastBaseGradeColor))
+		{
+			lastBaseGradeColor = gradeColor;
+			cachedBorderColor = new Color(gradeColor.getRed(), gradeColor.getGreen(), gradeColor.getBlue(), 200);
+		}
 
-		graphics.setColor(bgColor);
-		graphics.fill(box);
+		boxShape.setRoundRect(x, y, boxWidth, boxHeight, CORNER_RADIUS, CORNER_RADIUS);
 
-		// Glowing accent border matching grade
-		graphics.setColor(new Color(gradeColor.getRed(), gradeColor.getGreen(), gradeColor.getBlue(), 200));
-		graphics.setStroke(new BasicStroke(1.5f));
-		graphics.draw(box);
+		graphics.setColor(BG_COLOR);
+		graphics.fill(boxShape);
 
-		// Top line: Grade & Title
+		graphics.setColor(cachedBorderColor);
+		graphics.setStroke(BORDER_STROKE);
+		graphics.draw(boxShape);
+
 		int textX = x + PADDING_X;
 		int titleY = y + PADDING_Y + titleFm.getAscent();
 
@@ -186,14 +213,23 @@ public class SwitchGraderOverlay extends Overlay
 		graphics.setColor(gradeColor);
 		graphics.drawString(title, textX, titleY);
 
-		// Bottom line: Detailed metrics breakdown
 		int subY = titleY + subFm.getHeight() + 2;
 		graphics.setFont(subFont);
-		graphics.setColor(new Color(210, 215, 230));
+		graphics.setColor(SUBTITLE_COLOR);
 		graphics.drawString(subtitle, textX, subY);
 
 		graphics.setComposite(originalComposite);
-		return new Dimension(boxWidth, boxHeight);
+		graphics.setStroke(originalStroke);
+		if (originalAntiAlias != null)
+		{
+			graphics.setRenderingHint(RenderingHints.KEY_ANTIALIASING, originalAntiAlias);
+		}
+
+		if (cachedDimension.width != boxWidth || cachedDimension.height != boxHeight)
+		{
+			cachedDimension = new Dimension(boxWidth, boxHeight);
+		}
+		return cachedDimension;
 	}
 
 	public Color getGradeColor(String grade)
