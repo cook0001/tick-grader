@@ -1,0 +1,20 @@
+name: Feature request
+description: Propose a weapon/prayer rule, grading option, or overlay enhancement for Combat Switch Grader
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Missing combat mechanic, prayer, or workflow use case
+      description: Describe the PvM/PvP switch scenario or metric you want supported.
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed behavior
+      description: Explain how switches, attack cooldowns, prayers, or HUD feedback should behave.
+    validations:
+      required: true

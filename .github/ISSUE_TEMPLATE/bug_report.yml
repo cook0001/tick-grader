@@ -1,0 +1,55 @@
+name: Bug report
+description: Report a switch grading, prayer sync, food delay, or HUD overlay issue in Combat Switch Grader
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: dropdown
+    id: area
+    attributes:
+      label: Affected area
+      options:
+        - Gear switch detection / tick speed scoring
+        - Offensive prayer sync scoring
+        - Attack rhythm / weapon speed / food delay compensation
+        - Floating HUD toast overlay
+        - Session sidebar panel / summary copy
+    validations:
+      required: true
+
+  - type: input
+    id: environment
+    attributes:
+      label: RuneLite version and Combat Switch Grader version
+      placeholder: "e.g. RuneLite 1.11.x, v1.0.0"
+    validations:
+      required: true
+
+  - type: input
+    id: setup
+    attributes:
+      label: Encounter, weapons, and prayers involved
+      placeholder: "e.g. Phantom Muspah, Bowfa -> Shadow + Augury"
+    validations:
+      required: true
+
+  - type: textarea
+    id: summary
+    attributes:
+      label: What happened?
+      description: Describe the unexpected grade, missed switch, or overlay issue and what you expected.
+    validations:
+      required: true
+
+  - type: textarea
+    id: repro
+    attributes:
+      label: Steps to reproduce
+    validations:
+      required: true
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: RuneLite logs or screenshot notes
+      description: Paste any relevant lines from `~/.runelite/logs/client.log` or attach a screenshot.
+      render: text
